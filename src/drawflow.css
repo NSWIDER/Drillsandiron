@@ -3,6 +3,47 @@
   overflow: hidden;
   touch-action: none;
   outline:none;
+  position: relative;
+}
+
+.drawflow-scrollbar {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.06);
+  z-index: 5;
+  pointer-events: auto;
+}
+.drawflow-scrollbar-v {
+  top: 0;
+  right: 0;
+  width: 10px;
+  bottom: 10px;
+}
+.drawflow-scrollbar-h {
+  left: 0;
+  bottom: 0;
+  height: 10px;
+  right: 10px;
+}
+.drawflow-scrollbar-thumb {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 5px;
+  cursor: grab;
+}
+.drawflow-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.5);
+}
+.drawflow-scrollbar-thumb:active {
+  cursor: grabbing;
+  background: rgba(0, 0, 0, 0.6);
+}
+.drawflow-scrollbar-v .drawflow-scrollbar-thumb {
+  left: 1px;
+  width: 8px;
+}
+.drawflow-scrollbar-h .drawflow-scrollbar-thumb {
+  top: 1px;
+  height: 8px;
 }
 
 .drawflow {

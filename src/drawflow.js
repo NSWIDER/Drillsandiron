@@ -86,7 +86,131 @@ export default class Drawflow {
     this.container.onpointerout = this.pointerup_handler.bind(this);
     this.container.onpointerleave = this.pointerup_handler.bind(this);
 
+    this._setupScrollbars();
+
     this.load();
+    this.updateScrollbars();
+  }
+
+  _setupScrollbars() {
+    this.scrollbarV = document.createElement('div');
+    this.scrollbarV.className = 'drawflow-scrollbar drawflow-scrollbar-v';
+    this.scrollbarVThumb = document.createElement('div');
+    this.scrollbarVThumb.className = 'drawflow-scrollbar-thumb';
+    this.scrollbarV.appendChild(this.scrollbarVThumb);
+
+    this.scrollbarH = document.createElement('div');
+    this.scrollbarH.className = 'drawflow-scrollbar drawflow-scrollbar-h';
+    this.scrollbarHThumb = document.createElement('div');
+    this.scrollbarHThumb.className = 'drawflow-scrollbar-thumb';
+    this.scrollbarH.appendChild(this.scrollbarHThumb);
+
+    this.container.appendChild(this.scrollbarV);
+    this.container.appendChild(this.scrollbarH);
+
+    this._attachThumbDrag(this.scrollbarVThumb, 'v');
+    this._attachThumbDrag(this.scrollbarHThumb, 'h');
+
+    this._onWindowResize = () => this.updateScrollbars();
+    window.addEventListener('resize', this._onWindowResize);
+  }
+
+  _measureNodeBounds() {
+    const nodes = this.precanvas.querySelectorAll('.drawflow-node');
+    if (nodes.length === 0) return null;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    nodes.forEach(n => {
+      const x = n.offsetLeft, y = n.offsetTop;
+      const w = n.offsetWidth, h = n.offsetHeight;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x + w > maxX) maxX = x + w;
+      if (y + h > maxY) maxY = y + h;
+    });
+    return { minX, minY, maxX, maxY };
+  }
+
+  updateScrollbars(overrideX, overrideY) {
+    if (!this.scrollbarV) return;
+    const cx = overrideX !== undefined ? overrideX : this.canvas_x;
+    const cy = overrideY !== undefined ? overrideY : this.canvas_y;
+    const cw = this.container.clientWidth;
+    const ch = this.container.clientHeight;
+
+    const b = this._measureNodeBounds();
+    const sxMin = b ? cx + b.minX * this.zoom : 0;
+    const sxMax = b ? cx + b.maxX * this.zoom : cw;
+    const syMin = b ? cy + b.minY * this.zoom : 0;
+    const syMax = b ? cy + b.maxY * this.zoom : ch;
+
+    const worldLeft = Math.min(0, sxMin);
+    const worldRight = Math.max(cw, sxMax);
+    const worldTop = Math.min(0, syMin);
+    const worldBottom = Math.max(ch, syMax);
+    const worldW = worldRight - worldLeft;
+    const worldH = worldBottom - worldTop;
+
+    const hShow = worldW > cw + 0.5;
+    const vShow = worldH > ch + 0.5;
+    this.scrollbarH.style.display = hShow ? '' : 'none';
+    this.scrollbarV.style.display = vShow ? '' : 'none';
+
+    if (hShow) {
+      const trackW = this.scrollbarH.clientWidth;
+      const thumbW = Math.max(20, (cw / worldW) * trackW);
+      const thumbLeft = ((0 - worldLeft) / worldW) * trackW;
+      this.scrollbarHThumb.style.width = thumbW + 'px';
+      this.scrollbarHThumb.style.left = Math.max(0, Math.min(trackW - thumbW, thumbLeft)) + 'px';
+    }
+    if (vShow) {
+      const trackH = this.scrollbarV.clientHeight;
+      const thumbH = Math.max(20, (ch / worldH) * trackH);
+      const thumbTop = ((0 - worldTop) / worldH) * trackH;
+      this.scrollbarVThumb.style.height = thumbH + 'px';
+      this.scrollbarVThumb.style.top = Math.max(0, Math.min(trackH - thumbH, thumbTop)) + 'px';
+    }
+  }
+
+  _attachThumbDrag(thumb, axis) {
+    thumb.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startClientX = e.clientX;
+      const startClientY = e.clientY;
+      const startCanvasX = this.canvas_x;
+      const startCanvasY = this.canvas_y;
+      const cw = this.container.clientWidth;
+      const ch = this.container.clientHeight;
+      const b = this._measureNodeBounds();
+      const sxMin = b ? this.canvas_x + b.minX * this.zoom : 0;
+      const sxMax = b ? this.canvas_x + b.maxX * this.zoom : cw;
+      const syMin = b ? this.canvas_y + b.minY * this.zoom : 0;
+      const syMax = b ? this.canvas_y + b.maxY * this.zoom : ch;
+      const worldW = Math.max(cw, sxMax) - Math.min(0, sxMin);
+      const worldH = Math.max(ch, syMax) - Math.min(0, syMin);
+      const trackW = this.scrollbarH.clientWidth;
+      const trackH = this.scrollbarV.clientHeight;
+
+      const onMove = (ev) => {
+        if (axis === 'h') {
+          const dx = ev.clientX - startClientX;
+          this.canvas_x = startCanvasX - dx * (worldW / trackW);
+        } else {
+          const dy = ev.clientY - startClientY;
+          this.canvas_y = startCanvasY - dy * (worldH / trackH);
+        }
+        this.precanvas.style.transform =
+          "translate(" + this.canvas_x + "px, " + this.canvas_y + "px) scale(" + this.zoom + ")";
+        this.dispatch('translate', { x: this.canvas_x, y: this.canvas_y });
+        this.updateScrollbars();
+      };
+      const onUp = () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
   }
 
   /* Mobile zoom */
@@ -354,6 +478,7 @@ export default class Drawflow {
       y = this.canvas_y + (-(this.pos_y - e_pos_y))
       this.dispatch('translate', { x: x, y: y});
       this.precanvas.style.transform = "translate("+x+"px, "+y+"px) scale("+this.zoom+")";
+      this.updateScrollbars(x, y);
     }
     if(this.drag) {
       e.preventDefault();
@@ -369,6 +494,7 @@ export default class Drawflow {
       this.drawflow.drawflow[this.module].data[this.ele_selected.id.slice(5)].pos_y = (this.ele_selected.offsetTop - y);
 
       this.updateConnectionNodes(this.ele_selected.id)
+      this.updateScrollbars();
     }
 
     if(this.drag_point) {
@@ -446,6 +572,7 @@ export default class Drawflow {
       this.canvas_x = this.canvas_x + (-(this.pos_x - e_pos_x));
       this.canvas_y = this.canvas_y + (-(this.pos_y - e_pos_y));
       this.editor_selected = false;
+      this.updateScrollbars();
     }
     if(this.connection === true) {
       if(ele_last.classList[0] === 'input' || (this.force_first_input && (ele_last.closest(".drawflow_content_node") != null || ele_last.classList[0] === 'drawflow-node'))) {
@@ -587,6 +714,7 @@ export default class Drawflow {
     this.canvas_y = (this.canvas_y / this.zoom_last_value) * this.zoom;
     this.zoom_last_value = this.zoom;
     this.precanvas.style.transform = "translate("+this.canvas_x+"px, "+this.canvas_y+"px) scale("+this.zoom+")";
+    this.updateScrollbars();
   }
   zoom_in() {
     if(this.zoom < this.zoom_max) {
@@ -1306,6 +1434,7 @@ export default class Drawflow {
     if (!this.useuuid) {
       this.nodeId++;
     }
+    this.updateScrollbars();
     return newNodeId;
   }
 
@@ -1725,6 +1854,7 @@ export default class Drawflow {
     }
     delete this.drawflow.drawflow[moduleName].data[id.slice(5)];
     this.dispatch('nodeRemoved', id.slice(5));
+    this.updateScrollbars();
   }
 
   removeConnection() {
@@ -1859,6 +1989,7 @@ export default class Drawflow {
     this.zoom_last_value = 1;
     this.precanvas.style.transform = '';
     this.import(this.drawflow, false);
+    this.updateScrollbars();
   }
 
   removeModule(name) {
